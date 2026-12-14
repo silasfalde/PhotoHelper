@@ -63,7 +63,7 @@ try:
         with source.open("rb") as input_file, destination.open("xb") as output_file:
             shutil.copyfileobj(input_file, output_file)
         shutil.copystat(source, destination)
-        print(f"Preserved {source} -> {destination}")
+    print(f"Preserved {len(copies)} edit sidecar file(s) in {selected_dir}")
 except (OSError, ValueError) as error:
     sys.exit(f"Error preserving edit sidecars: {error}")
 PY

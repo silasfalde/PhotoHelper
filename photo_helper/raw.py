@@ -117,6 +117,7 @@ def copy_matched_raws(
     verbose: bool = False,
     timeout_seconds: int = 30,
     status_callback: Optional[Callable[[str], None]] = None,
+    progress_callback: Optional[Callable[[int, int, str], None]] = None,
 ) -> dict[str, int]:
     jpg_dir = jpg_dir.resolve()
     raw_source = raw_source.resolve()
@@ -146,7 +147,10 @@ def copy_matched_raws(
 
     copied_nebs = set()
 
-    for jpg_file in jpg_files:
+    total = len(jpg_files)
+    for idx, jpg_file in enumerate(jpg_files, start=1):
+        if progress_callback is not None:
+            progress_callback(idx - 1, total, jpg_file.name)
         matched_raw = match_raw_to_jpg(jpg_file.name, raw_files)
 
         if matched_raw is None:
@@ -176,6 +180,9 @@ def copy_matched_raws(
             copied_nebs.add(nef_key)
         except Exception:
             continue
+
+    if progress_callback is not None:
+        progress_callback(total, total, "Complete")
 
     return stats
 

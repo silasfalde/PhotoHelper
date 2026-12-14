@@ -54,6 +54,7 @@ def list_reformat_source_images(cfg: ReformatConfig) -> List[Path]:
 def crop_horizontal_images_to_ratio(
     cfg: ReformatConfig,
     log_callback: Optional[Callable[[str], None]] = None,
+    progress_callback: Optional[Callable[[int, int, str], None]] = None,
 ) -> Tuple[List[ReformatRecord], ReformatStats]:
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
     source_files = list_reformat_source_images(cfg)
@@ -64,7 +65,10 @@ def crop_horizontal_images_to_ratio(
     records: List[ReformatRecord] = []
     stats = ReformatStats(discovered=len(source_files))
 
-    for path in source_files:
+    total = len(source_files)
+    for idx, path in enumerate(source_files, start=1):
+        if progress_callback:
+            progress_callback(idx - 1, total, path.name)
         output_path = cfg.output_dir / path.name
         try:
             img, exif_bytes, icc_profile = load_image_and_metadata(path)
@@ -75,7 +79,7 @@ def crop_horizontal_images_to_ratio(
                     shutil.copy2(path, output_path)
                 stats.skipped_non_horizontal += 1
                 records.append(ReformatRecord(path.name, "skipped_non_horizontal", original_size, original_size))
-                if log_callback:
+                if log_callback and not progress_callback:
                     log_callback(f"skip (not horizontal): {path.name}")
                 continue
 
@@ -85,7 +89,7 @@ def crop_horizontal_images_to_ratio(
                     shutil.copy2(path, output_path)
                 stats.already_matching += 1
                 records.append(ReformatRecord(path.name, "already_matching", original_size, original_size))
-                if log_callback:
+                if log_callback and not progress_callback:
                     log_callback(f"already {ratio_w}:{ratio_h}: {path.name}")
                 continue
 
@@ -100,11 +104,14 @@ def crop_horizontal_images_to_ratio(
             )
             stats.cropped += 1
             records.append(ReformatRecord(path.name, "cropped", original_size, cropped.size))
-            if log_callback:
+            if log_callback and not progress_callback:
                 log_callback(f"cropped {original_size[0]}x{original_size[1]} -> {cropped.size[0]}x{cropped.size[1]}: {path.name}")
         except Exception as exc:  # noqa: BLE001
             stats.errors += 1
             if log_callback:
                 log_callback(f"error processing {path.name}: {exc}")
+
+    if progress_callback:
+        progress_callback(total, total, "Complete")
 
     return records, stats

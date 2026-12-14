@@ -150,6 +150,17 @@ def test_process_stops_on_conflicting_sidecars_in_raw_subdirectories(tmp_path: P
     assert not (tmp_path / "select-raws" / "DSC_1234.dsc").exists()
 
 
+def test_process_reports_progress_without_per_file_logs(tmp_path: Path) -> None:
+    standard, _ = setup_selection(tmp_path)
+
+    result = run_process(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "Cropping: 1/1 (100%)" in result.stderr
+    assert "cropped " not in result.stdout
+    assert "Results" in result.stdout
+
+
 def test_process_without_jpgs_does_not_require_selection_directory(tmp_path: Path) -> None:
     (tmp_path / "standard").mkdir()
     (tmp_path / "raw").mkdir()

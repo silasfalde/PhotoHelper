@@ -1,14 +1,58 @@
 from __future__ import annotations
 
 import math
+import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, TextIO, Tuple
 
 from PIL import Image, ImageOps
 
 
 ASPECT_RATIO_TOLERANCE = 0.02
+
+
+class ProgressReporter:
+    """Single-line progress bar on a TTY; coarse percentage lines otherwise."""
+
+    def __init__(self, label: str, stream: Optional[TextIO] = None, step_percent: int = 10) -> None:
+        self.label = label
+        self.stream = stream if stream is not None else sys.stderr
+        self.step_percent = step_percent
+        self.interactive = self.stream.isatty()
+        self._last_bucket = -1
+        self._line_open = False
+
+    def update(self, done: int, total: int, name: str = "") -> None:
+        if total <= 0:
+            return
+        percent = 100 * done // total
+        if not self.interactive:
+            bucket = percent // self.step_percent
+            if bucket != self._last_bucket:
+                self._last_bucket = bucket
+                print(f"{self.label}: {done}/{total} ({percent}%)", file=self.stream, flush=True)
+            return
+        columns = shutil.get_terminal_size((80, 20)).columns
+        bar_width = max(10, min(30, columns - len(self.label) - 40))
+        filled = bar_width * done // total
+        prefix = f"{self.label} [{'#' * filled}{'-' * (bar_width - filled)}] {percent:3d}% {done}/{total} "
+        name_room = max(0, columns - len(prefix) - 1)
+        shown = name if len(name) <= name_room else name[: max(0, name_room - 1)] + "…"
+        self.stream.write("\r\033[K" + prefix + shown)
+        self.stream.flush()
+        self._line_open = True
+
+    def message(self, text: str) -> None:
+        self.close()
+        print(text, file=self.stream, flush=True)
+
+    def close(self) -> None:
+        if self._line_open:
+            self.stream.write("\r\033[K")
+            self.stream.flush()
+            self._line_open = False
 
 
 @dataclass(frozen=True)

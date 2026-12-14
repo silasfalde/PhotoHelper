@@ -8,7 +8,7 @@ from typing import Sequence
 from ._version import __version__
 from .collage import build_collage, compute_collage_canvas_size, run_collage_tests, validate_collage_outputs
 from .combine import combine_pair
-from .common import AppConfig, load_image, load_image_and_metadata, save_collage_output
+from .common import AppConfig, ProgressReporter, load_image, load_image_and_metadata, save_collage_output
 from .framing_runtime import process_all, run_basic_tests, size_diagnostics_lines, summarize_source_images, validate_outputs
 from .raw import copy_matched_raws, find_jpg_files
 from .reformat import ReformatConfig, crop_horizontal_images_to_ratio
@@ -340,8 +340,16 @@ def run_framer(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int
     print_kv("Portraits / squares", portraits)
     print_kv("Landscape files", landscapes)
 
-    log_callback = None if args.quiet else print
-    records, stats, framed_borders = process_all(cfg, progress_callback=None, log_callback=log_callback)
+    reporter = None if args.quiet else ProgressReporter("Framing")
+    try:
+        records, stats, framed_borders = process_all(
+            cfg,
+            progress_callback=reporter.update if reporter else None,
+            log_callback=reporter.message if reporter else None,
+        )
+    finally:
+        if reporter:
+            reporter.close()
 
     if args.validate:
         validate_outputs(cfg, framed_borders)
@@ -547,14 +555,19 @@ def run_find_raws(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         print_kv("JPG files found", jpg_count)
         print()
 
-        stats = copy_matched_raws(
-            jpg_dir=jpg_dir,
-            raw_source=raw_source,
-            output_dir=output_dir,
-            verbose=args.verbose,
-            timeout_seconds=args.timeout,
-            status_callback=print,
-        )
+        reporter = ProgressReporter("Matching raws")
+        try:
+            stats = copy_matched_raws(
+                jpg_dir=jpg_dir,
+                raw_source=raw_source,
+                output_dir=output_dir,
+                verbose=args.verbose,
+                timeout_seconds=args.timeout,
+                status_callback=reporter.message,
+                progress_callback=reporter.update,
+            )
+        finally:
+            reporter.close()
 
         print_heading("Results")
         print_kv("JPG files processed", jpg_count)
@@ -608,8 +621,16 @@ def run_crop_ratio(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     print_kv("Output directory", cfg.output_dir)
     print_kv("Target ratio", f"{ratio[0]}:{ratio[1]}")
 
-    log_callback = None if args.quiet else print
-    records, stats = crop_horizontal_images_to_ratio(cfg, log_callback=log_callback)
+    reporter = None if args.quiet else ProgressReporter("Cropping")
+    try:
+        records, stats = crop_horizontal_images_to_ratio(
+            cfg,
+            log_callback=reporter.message if reporter else None,
+            progress_callback=reporter.update if reporter else None,
+        )
+    finally:
+        if reporter:
+            reporter.close()
 
     print_heading("Results")
     print_kv("Discovered files", stats.discovered)
